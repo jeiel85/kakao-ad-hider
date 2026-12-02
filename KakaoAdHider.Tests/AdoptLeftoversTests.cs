@@ -127,4 +127,26 @@ public sealed class AdoptLeftoversTests : IDisposable
         Assert.NotNull(hider.PersistError);
         Assert.Equal(new[] { hwnd }, hider.HiddenHandles);
     }
+
+    [Fact]
+    public void RetriesFailedSaveOnNextScan()
+    {
+        var hwnd = CreateOwnWindow(visible: false);
+        var hider = HiderWith(RecordOf(hwnd));
+        var blocker = StatePath + ".tmp";
+        Directory.CreateDirectory(blocker);
+        hider.AdoptLeftovers(new HashSet<uint> { ownPid });
+        Assert.NotNull(hider.PersistError);
+        File.Delete(StatePath); // 실패한 저장 뒤 파일이 목록과 어긋난 상태
+
+        hider.Prune(); // 아직 막혀 있으면 계속 실패를 알린다
+        Assert.NotNull(hider.PersistError);
+        Assert.False(File.Exists(StatePath));
+
+        Directory.Delete(blocker);
+        hider.Prune(); // 숨긴 창 목록은 그대로지만 밀린 저장을 다시 시도한다
+
+        Assert.Null(hider.PersistError);
+        Assert.Equal(new[] { hwnd.ToInt64() }, HiddenWindowStore.Load(StatePath).Select(r => r.Handle));
+    }
 }

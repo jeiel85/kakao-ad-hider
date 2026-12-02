@@ -29,6 +29,7 @@ namespace KakaoAdHider
 
         readonly List<HiddenWindow> hidden = new();
         readonly string statePath;
+        bool persistPending; // 마지막 저장이 실패해 파일이 숨긴 창 목록과 다르다
 
         // 메인 창별 본문 뷰와 광고 슬롯 사이의 원래 간격. 종료할 때 원래 배치로 되돌리는 데 쓴다.
         readonly Dictionary<IntPtr, int> gaps = new();
@@ -141,10 +142,13 @@ namespace KakaoAdHider
             Persist();
         }
 
-        /// <summary>사라진 창 핸들을 정리한다. 핸들 값이 다른 창에 재사용돼 엉뚱한 창을 되살리는 일을 막는다.</summary>
+        /// <summary>
+        /// 사라진 창 핸들을 정리한다. 핸들 값이 다른 창에 재사용돼 엉뚱한 창을 되살리는 일을 막는다.
+        /// 주기 스캔마다 불리므로, 지난 저장이 실패했으면 여기서 성공할 때까지 다시 저장한다.
+        /// </summary>
         public void Prune()
         {
-            if (hidden.RemoveAll(w => !w.IsStillSame()) > 0) Persist();
+            if (hidden.RemoveAll(w => !w.IsStillSame()) > 0 || persistPending) Persist();
             foreach (var main in gaps.Keys.Where(h => !IsWindow(h)).ToList()) gaps.Remove(main);
         }
 
@@ -164,11 +168,13 @@ namespace KakaoAdHider
             {
                 HiddenWindowStore.Save(statePath, hidden.Select(w => w.ToRecord()));
                 PersistError = null;
+                persistPending = false;
             }
             catch (Exception ex) when (IsStorageError(ex))
             {
-                // 숨김 자체는 계속한다. 이유는 알림 영역 메뉴에 경고로 보인다.
+                // 숨김 자체는 계속한다. 이유는 알림 영역 메뉴에 경고로 보이고, 다음 스캔(Prune)에서 다시 저장한다.
                 PersistError = ex.Message;
+                persistPending = true;
             }
         }
 

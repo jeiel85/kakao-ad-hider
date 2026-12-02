@@ -13,12 +13,14 @@ namespace KakaoAdHider
     /// 창을 읽기만 하고 아무것도 바꾸지 않는다.
     /// </summary>
     /// <remarks>
-    /// 채팅방 창 제목에는 대화 상대·방 이름이 들어가므로, 영문·숫자·밑줄로만 된 내부 이름(OnlineMainView_0x… 등)만 그대로 싣고
+    /// 채팅방 창 제목에는 대화 상대·방 이름이 들어가므로, 카카오톡 내부 뷰 이름 형식(OnlineMainView_0x… 등)에 맞는 제목만 그대로 싣고
     /// 나머지 제목은 글자 수만 남긴다.
     /// </remarks>
     internal static class Diagnostics
     {
-        static readonly Regex InternalName = new(@"^[A-Za-z0-9_.\-]+$");
+        // 카카오톡 내부 뷰 이름 형식(OnlineMainView_0x0000000000A1B2C3, LockModeView_0x… 등).
+        // 영문만 쓴 대화방·연락처 이름(Alice, project-team)이 걸리지 않도록 글자 종류가 아니라 이 형식만 허용한다.
+        static readonly Regex InternalName = new(@"^[A-Za-z][A-Za-z0-9]*View_0x[0-9A-Fa-f]+$");
 
         internal readonly struct WindowInfo
         {

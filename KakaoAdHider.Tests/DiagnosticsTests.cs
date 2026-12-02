@@ -9,7 +9,14 @@ public sealed class DiagnosticsTests
     [InlineData(null, "\"\"")]
     [InlineData("OnlineMainView_0x0000000000A1B2C3", "\"OnlineMainView_0x0000000000A1B2C3\"")]
     [InlineData("카카오톡", "(제목 4자 생략)")]
+    [InlineData("LockModeView_0x1f2E", "\"LockModeView_0x1f2E\"")]
     [InlineData("John Smith", "(제목 10자 생략)")]
+    // 영문만 쓴 대화방·연락처 이름도 내부 이름으로 보지 않는다
+    [InlineData("Alice", "(제목 5자 생략)")]
+    [InlineData("project-team", "(제목 12자 생략)")]
+    [InlineData("dev_team_2026", "(제목 13자 생략)")]
+    [InlineData("OnlineMainView", "(제목 14자 생략)")]
+    [InlineData("Review_0xZZ", "(제목 11자 생략)")]
     public void MaskTitleKeepsOnlyInternalNames(string title, string expected) => Assert.Equal(expected, Diagnostics.MaskTitle(title));
 
     [Fact]
