@@ -24,7 +24,7 @@ namespace KakaoAdHider
         public const int SW_HIDE = 0, SW_SHOWNA = 8;
         public const uint SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010, SWP_ASYNCWINDOWPOS = 0x4000;
         public const uint EVENT_OBJECT_SHOW = 0x8002, EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
-        public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+        public const uint WINEVENT_OUTOFCONTEXT = 0x0000, WINEVENT_SKIPOWNPROCESS = 0x0002;
         public const int OBJID_WINDOW = 0, CHILDID_SELF = 0;
 
         [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
