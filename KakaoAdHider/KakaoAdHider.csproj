@@ -14,4 +14,8 @@
     <Description>카카오톡 PC 메인 창 하단 배너 광고를 숨기는 트레이 앱</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="KakaoAdHider.Tests" />
+  </ItemGroup>
+
 </Project>

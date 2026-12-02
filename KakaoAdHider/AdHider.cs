@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using static KakaoAdHider.Native;
 
@@ -27,9 +28,57 @@ namespace KakaoAdHider
         const int DefaultGap = 1;
 
         readonly List<HiddenWindow> hidden = new();
+        readonly string statePath;
 
         // 메인 창별 본문 뷰와 광고 슬롯 사이의 원래 간격. 종료할 때 원래 배치로 되돌리는 데 쓴다.
         readonly Dictionary<IntPtr, int> gaps = new();
+
+        /// <param name="statePath">숨긴 창 목록을 적어 둘 파일. null이면 적지 않는다.</param>
+        public AdHider(string statePath)
+        {
+            this.statePath = statePath;
+        }
+
+        /// <summary>숨긴 창 목록을 파일에 적지 못했을 때의 이유. 적지 못하면 비정상 종료 뒤 광고를 되돌릴 수 없다.</summary>
+        public string PersistError { get; private set; }
+
+        internal IReadOnlyList<IntPtr> HiddenHandles => hidden.Select(w => w.Hwnd).ToList();
+
+        public static bool IsMainWindowClass(string className) => className == MainClass;
+
+        /// <summary>광고 슬롯을 찾을 수 있는 창 구조인지(진단용).</summary>
+        public static bool HasAdLayout(IntPtr main)
+        {
+            using (new DpiScope(main)) return Layout.Read(main) != null;
+        }
+
+        /// <summary>
+        /// 이전 실행이 [종료]를 거치지 않고 끝나 숨긴 채 남긴 창을 이어받는다. 그래야 이번 실행을 종료할 때 그 창도 되돌린다.
+        /// 지금 실행 중인 카카오톡 프로세스의 창이고, 핸들·프로세스·클래스가 그대로이며, 아직 숨겨진 창만 받는다.
+        /// </summary>
+        public void AdoptLeftovers(HashSet<uint> processIds)
+        {
+            if (statePath == null) return;
+            List<HiddenWindowRecord> records;
+            try
+            {
+                records = HiddenWindowStore.Load(statePath);
+            }
+            catch (Exception ex) when (IsStorageError(ex))
+            {
+                PersistError = ex.Message;
+                return;
+            }
+
+            foreach (var record in records)
+            {
+                var window = HiddenWindow.From(record);
+                if (processIds.Contains(record.ProcessId) && window.IsStillSame() && !HasVisibleStyle(window.Hwnd)
+                    && !hidden.Any(w => w.Hwnd == window.Hwnd))
+                    hidden.Add(window);
+            }
+            Persist();
+        }
 
         public static HashSet<uint> FindProcessIds()
         {
@@ -89,12 +138,13 @@ namespace KakaoAdHider
                 ShowWindowAsync(window.Hwnd, SW_SHOWNA);
             hidden.Clear();
             gaps.Clear();
+            Persist();
         }
 
         /// <summary>사라진 창 핸들을 정리한다. 핸들 값이 다른 창에 재사용돼 엉뚱한 창을 되살리는 일을 막는다.</summary>
         public void Prune()
         {
-            hidden.RemoveAll(w => !w.IsStillSame());
+            if (hidden.RemoveAll(w => !w.IsStillSame()) > 0) Persist();
             foreach (var main in gaps.Keys.Where(h => !IsWindow(h)).ToList()) gaps.Remove(main);
         }
 
@@ -102,8 +152,28 @@ namespace KakaoAdHider
         {
             if (!HasVisibleStyle(hwnd)) return;
             ShowWindowAsync(hwnd, SW_HIDE);
-            if (!hidden.Any(w => w.Hwnd == hwnd)) hidden.Add(HiddenWindow.Of(hwnd));
+            if (hidden.Any(w => w.Hwnd == hwnd)) return;
+            hidden.Add(HiddenWindow.Of(hwnd));
+            Persist();
         }
+
+        void Persist()
+        {
+            if (statePath == null) return;
+            try
+            {
+                HiddenWindowStore.Save(statePath, hidden.Select(w => w.ToRecord()));
+                PersistError = null;
+            }
+            catch (Exception ex) when (IsStorageError(ex))
+            {
+                // 숨김 자체는 계속한다. 이유는 알림 영역 메뉴에 경고로 보인다.
+                PersistError = ex.Message;
+            }
+        }
+
+        static bool IsStorageError(Exception ex) =>
+            ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException;
 
         static void Resize(View view, int bottom)
         {
@@ -199,6 +269,11 @@ namespace KakaoAdHider
             }
 
             public static HiddenWindow Of(IntPtr hwnd) => new(hwnd, ProcessIdOf(hwnd), ClassName(hwnd));
+
+            public static HiddenWindow From(HiddenWindowRecord record) =>
+                new(new IntPtr(record.Handle), record.ProcessId, record.ClassName);
+
+            public HiddenWindowRecord ToRecord() => new(Hwnd.ToInt64(), processId, className);
 
             public bool IsStillSame() => IsWindow(Hwnd) && ProcessIdOf(Hwnd) == processId && ClassName(Hwnd) == className;
         }

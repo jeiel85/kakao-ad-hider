@@ -1,0 +1,17 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: dotnet build KakaoAdHider/KakaoAdHider.csproj -c Release
+      # 테스트는 실제 카카오톡 창을 건드리지 않는다. 순수 로직과 테스트가 직접 만든 창만 쓴다.
+      - name: Test
+        run: dotnet test KakaoAdHider.Tests/KakaoAdHider.Tests.csproj -c Release
